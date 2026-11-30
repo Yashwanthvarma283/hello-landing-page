@@ -195,11 +195,14 @@ export default function Settings() {
 
           {active === 'editor' && (<>
             <Section title="Typing assistance" description="Applies to every code editor in the app.">
-              <Row title="Keyword suggestions" hint="Show Java keywords, classes and words while you type.">
+              <Row title="Keyword suggestions" hint="Show keywords, classes and members (System. → out → println) while you type.">
                 <Switch aria-label="Keyword suggestions" checked={editor.suggestions} onCheckedChange={v => setEditor({ suggestions: v })} />
               </Row>
               <Row title="IntelliJ shortcuts" hint="Type sout, psvm, fori… and press Tab to expand.">
                 <Switch aria-label="IntelliJ shortcuts" checked={editor.liveTemplates} onCheckedChange={v => setEditor({ liveTemplates: v })} />
+              </Row>
+              <Row title="Quick documentation" hint="Hover or Ctrl + Click a class or method to see its parameters and what it returns.">
+                <Switch aria-label="Quick documentation" checked={editor.quickDocs} onCheckedChange={v => setEditor({ quickDocs: v })} />
               </Row>
               <Row title="Auto-close brackets and quotes" hint={'Insert the closing ) ] } " automatically.'}>
                 <Switch aria-label="Auto-close brackets and quotes" checked={editor.autoCloseBrackets} onCheckedChange={v => setEditor({ autoCloseBrackets: v })} />
@@ -227,7 +230,7 @@ export default function Settings() {
 
           {active === 'shortcuts' && (<>
             <Section title="Editor shortcuts">
-              {[['Ctrl + Enter', 'Run code'], ['Ctrl + S', 'Save'], ['Ctrl + Shift + T', 'Run tests'], ['Ctrl + Shift + E', 'Explain code with AI'], ['Ctrl + Space', 'Show suggestions'], ['Ctrl + /', 'Toggle comment'], ['Alt + ↑ / ↓', 'Move line'], ['Shift + Alt + ↓', 'Duplicate line'], ['Ctrl + D', 'Select next match'], ['Ctrl + F', 'Find']].map(([k, d]) => (
+              {[['Ctrl + Enter', 'Run code'], ['Ctrl + S', 'Save'], ['Ctrl + Shift + T', 'Run tests'], ['Ctrl + Shift + E', 'Explain code with AI'], ['Ctrl + Space', 'Show suggestions'], ['Ctrl + Click', 'Documentation or go to declaration'], ['Ctrl + Q / F1', 'Quick documentation'], ['Ctrl + Shift + Space', 'Parameter hints'], ['Ctrl + /', 'Toggle comment'], ['Alt + ↑ / ↓', 'Move line'], ['Shift + Alt + ↓', 'Duplicate line'], ['Ctrl + D', 'Select next match'], ['Ctrl + F', 'Find']].map(([k, d]) => (
                 <Row key={k} title={d}><kbd className="rounded border border-border bg-muted px-2 py-0.5 font-mono text-[11px]">{k}</kbd></Row>
               ))}
             </Section>

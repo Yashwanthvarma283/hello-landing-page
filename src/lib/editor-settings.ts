@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 export interface EditorSettings {
   suggestions: boolean;
   liveTemplates: boolean;
+  quickDocs: boolean;
   autoCloseBrackets: boolean;
   fontSize: number;
   minimap: boolean;
@@ -14,6 +15,7 @@ export interface EditorSettings {
 export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
   suggestions: true,
   liveTemplates: true,
+  quickDocs: true,
   autoCloseBrackets: true,
   fontSize: 14,
   minimap: false,
