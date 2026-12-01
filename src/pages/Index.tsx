@@ -5,7 +5,7 @@ import Dashboard from './Dashboard';
 import GuestDashboard from './GuestDashboard';
 import useNotificationReminders from '@/components/NotificationManager';
 import AppShell from '@/components/AppShell';
-import logoMark from '@/assets/javaarena-logo.png';
+import logoMark from '@/assets/javalabs-logo-white.png';
 
 const Index = () => {
   const { authUser, loading, isGuest, userStatus } = useUser();
@@ -16,8 +16,8 @@ const Index = () => {
       <div className="flex min-h-screen flex-col items-center justify-center bg-background gap-5 select-none">
         <div className="relative">
           <div className="absolute inset-0 rounded-2xl bg-primary/30 blur-2xl animate-pulse" />
-          <div className="relative h-16 w-16 rounded-2xl bg-foreground text-background flex items-center justify-center shadow-xl">
-            <img src={logoMark} alt="JavaLabs logo" width={1024} height={1024} className="h-9 w-9 invert dark:invert-0" />
+          <div className="relative h-16 w-16 rounded-2xl bg-[#0f172a] flex items-center justify-center shadow-xl ring-1 ring-white/10">
+            <img src={logoMark} alt="JavaLabs logo" width={512} height={512} className="h-9 w-9" />
           </div>
         </div>
         <div className="flex items-baseline gap-1">

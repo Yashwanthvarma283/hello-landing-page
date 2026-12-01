@@ -55,7 +55,7 @@ const AdminLogin = () => {
     setLoading(false);
   };
 
-  const mark = <Shield className="h-8 w-8 text-background min-[600px]:h-11 min-[600px]:w-11" />;
+  const mark = <Shield className="h-8 w-8 text-white min-[600px]:h-11 min-[600px]:w-11" />;
   return (
     <AuthLayout inShell mark={mark} title="Admin Portal" tagline="Restricted area for JavaLabs administrators"
       highlights={['Approve and manage member accounts', 'Manage AI keys and usage analytics', 'Coins, store and platform settings']}>

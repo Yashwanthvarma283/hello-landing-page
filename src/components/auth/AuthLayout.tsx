@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { CheckCircle2 } from 'lucide-react';
-import logoMark from '@/assets/javaarena-logo.png';
+import logoMark from '@/assets/javalabs-logo-white.png';
 
 interface AuthLayoutProps {
   children: ReactNode;
@@ -25,8 +25,8 @@ export const AuthLayout = ({ children, mark, title = 'JavaLabs', tagline = 'Your
     <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(hsl(var(--border))_1px,transparent_1px)] [background-size:22px_22px] opacity-50 [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
     <div className="relative w-full max-w-[420px] animate-in-up min-[600px]:grid min-[600px]:max-w-[1100px] min-[600px]:grid-cols-2 min-[600px]:items-center min-[600px]:gap-8 min-[1024px]:gap-16">
       <div className="mb-8 text-center min-[600px]:mb-0 min-[600px]:flex min-[600px]:flex-col min-[600px]:items-center">
-        <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-foreground shadow-md ring-1 ring-border min-[600px]:h-24 min-[600px]:w-24">
-          {mark ?? <img src={logoMark} alt="JavaLabs logo" width={1024} height={1024} className="h-9 w-9 invert dark:invert-0 min-[600px]:h-14 min-[600px]:w-14" />}
+        <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#0f172a] shadow-md ring-1 ring-white/10 min-[600px]:h-24 min-[600px]:w-24">
+          {mark ?? <img src={logoMark} alt="JavaLabs logo" width={512} height={512} className="h-9 w-9 min-[600px]:h-14 min-[600px]:w-14" />}
         </div>
         <h1 className="text-3xl font-semibold tracking-tight text-foreground min-[1024px]:text-4xl">{title}</h1>
         <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{tagline}</p>
