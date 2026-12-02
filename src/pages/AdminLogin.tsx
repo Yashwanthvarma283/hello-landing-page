@@ -33,18 +33,17 @@ const AdminLogin = () => {
       if (authError) throw authError;
       if (!authData.user) throw new Error('Login failed');
 
-      // Check if user has admin role
+      // Admins and moderators may use the staff dashboard
       const { data: roleData, error: roleError } = await supabase
         .from('user_roles')
         .select('role')
         .eq('user_id', authData.user.id)
-        .eq('role', 'admin')
-        .maybeSingle();
+        .in('role', ['admin', 'moderator']);
 
-      if (roleError) throw new Error('Failed to verify admin access');
-      if (!roleData) {
+      if (roleError) throw new Error('Failed to verify staff access');
+      if (!roleData?.length) {
         await supabase.auth.signOut();
-        throw new Error('Access denied. You do not have admin privileges.');
+        throw new Error('Access denied. This sign-in is for admins and moderators.');
       }
 
       navigate('/admin');

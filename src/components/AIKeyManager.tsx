@@ -562,6 +562,17 @@ const AIKeyManager = () => {
     setActionLoading(false);
   };
 
+  // ── Clear errors ───────────────────────────────────────────────────────────
+  const handleResetErrors = async (key: AIKey) => {
+    try {
+      await callAdmin({ action: "reset_errors", id: key.id });
+      setKeys((ks) => ks.map((k) => (k.id === key.id ? { ...k, error_count: 0, last_error: null, status: "active" } : k)));
+      toast.success(`Errors cleared for ${key.label}`);
+    } catch (e: any) {
+      toast.error("Could not clear errors: " + e.message);
+    }
+  };
+
   // ── Test key ───────────────────────────────────────────────────────────────
   const handleTest = async (key: AIKey) => {
     const chosenModel = key.model || PROVIDER_DEFAULT_MODELS[key.provider]?.[0]?.id || "llama-3.1-8b-instant";
@@ -774,7 +785,10 @@ const AIKeyManager = () => {
               {primaryKey.error_count > 0 && (
                 <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-destructive/10 border border-destructive/20">
                   <XCircle className="h-3 w-3 text-destructive" />
-                  <span>{primaryKey.error_count} errors</span>
+                  <span>{primaryKey.error_count} past errors</span>
+                  <button type="button" onClick={() => handleResetErrors(primaryKey)} className="ml-1 font-medium text-foreground underline underline-offset-2">
+                    Clear errors
+                  </button>
                 </div>
               )}
               {primaryKey.last_used_at && (
@@ -962,7 +976,10 @@ const AIKeyManager = () => {
                       {key.error_count > 0 && (
                         <>
                           <span>·</span>
-                          <span className="text-destructive">{key.error_count} errors</span>
+                          <span className="text-destructive">{key.error_count} past errors</span>
+                          <button type="button" onClick={() => handleResetErrors(key)} className="font-medium text-foreground underline underline-offset-2">
+                            Clear
+                          </button>
                         </>
                       )}
                       {key.last_used_at && (

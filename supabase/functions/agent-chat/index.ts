@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { chatWithFeatureAI, getAISettings, getUserIdFromRequest, logAIUsage } from "../_shared/ai-pool.ts";
+import { aiErrorStatus, assertCredits, chatWithFeatureAI, getAISettings, getUserIdFromRequest, logAIUsage } from "../_shared/ai-pool.ts";
 import { usePrimaryForChat } from "../_shared/ai-routing.ts";
 
 const corsHeaders = {
@@ -44,6 +44,7 @@ async function callAI(messages: any[], req: Request, pagePath: unknown, purpose:
     const r = await chatWithFeatureAI(feature, { messages, temperature, userId, req });
     return { content: r.content, keyIndex: 0, provider: r.provider };
   }
+  await assertCredits(userId, 'ide-chatbot');
   const content = await callLovable(messages, temperature, userId);
   if (!content) throw new Error('Empty response from AI tutor');
   return { content, keyIndex: 0, provider: 'lovable' };
@@ -159,7 +160,7 @@ serve(async (req) => {
     });
   } catch (e) {
     return new Response(JSON.stringify({ error: (e as Error).message }), {
-      status: 500,
+      status: aiErrorStatus(e),
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }

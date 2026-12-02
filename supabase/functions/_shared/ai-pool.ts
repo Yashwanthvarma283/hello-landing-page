@@ -146,7 +146,7 @@ export interface UsageLogEntry {
   model: string;
   keyId?: string | null;
   keyLabel?: string | null;
-  status: 'ok' | 'rate_limited' | 'invalid' | 'error';
+  status: 'ok' | 'rate_limited' | 'invalid' | 'error' | 'out_of_credits';
   httpStatus?: number | null;
   promptTokens?: number;
   completionTokens?: number;
@@ -160,6 +160,9 @@ export async function logAIUsage(e: UsageLogEntry) {
   try {
     const pt = Number(e.promptTokens ?? 0) || 0;
     const ct = Number(e.completionTokens ?? 0) || 0;
+    const total = Number(e.totalTokens ?? pt + ct) || pt + ct;
+    // Successful calls by a signed-in user are charged in AI credits.
+    const creditsUsed = e.status === 'ok' && e.userId ? await chargeCredits(e.userId, total) : 0;
     await adminClient().from('ai_usage_logs').insert({
       user_id: e.userId ?? null,
       feature: e.feature || 'unknown',
@@ -171,7 +174,8 @@ export async function logAIUsage(e: UsageLogEntry) {
       http_status: e.httpStatus ?? null,
       prompt_tokens: pt,
       completion_tokens: ct,
-      total_tokens: Number(e.totalTokens ?? pt + ct) || pt + ct,
+      total_tokens: total,
+      credits_used: creditsUsed,
       latency_ms: e.latencyMs ?? null,
       rate_limit_remaining_requests: e.headers?.get('x-ratelimit-remaining-requests') ?? null,
       rate_limit_remaining_tokens: e.headers?.get('x-ratelimit-remaining-tokens') ?? null,
@@ -180,6 +184,53 @@ export async function logAIUsage(e: UsageLogEntry) {
   } catch {
     // logging must never break a request
   }
+}
+
+// ── AI credits ───────────────────────────────────────────────────────────────
+// Every signed-in user's AI calls are paid for with AI credits. The admin sets
+// how many tokens equal one credit (ai_settings.tokens_per_credit). Admins are
+// not charged. The browser recognises OUT_OF_CREDITS_MESSAGE and opens the
+// "Out of AI credits" dialog, so keep the wording stable.
+export const OUT_OF_CREDITS_MESSAGE = 'Out of AI credits. Buy more in the Store to keep using AI features.';
+export const SIGN_IN_MESSAGE = 'Please sign in to use AI features.';
+
+export class AICreditsError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** Throws when the user is signed out or has no AI credits left. */
+export async function assertCredits(userId: string | null, feature = 'unknown'): Promise<void> {
+  if (!userId) throw new AICreditsError(SIGN_IN_MESSAGE, 401);
+  const { data, error } = await adminClient().rpc('ai_credits_check', { p_user_id: userId });
+  if (error) throw new Error('Unable to check your AI credits. Please try again.');
+  if (!data?.allowed) {
+    await logAIUsage({ userId, feature, provider: '', model: '', status: 'out_of_credits', httpStatus: 402, error: 'Out of AI credits' });
+    throw new AICreditsError(OUT_OF_CREDITS_MESSAGE, 402);
+  }
+}
+
+async function chargeCredits(userId: string, tokens: number): Promise<number> {
+  if (!tokens) return 0;
+  try {
+    const { data } = await adminClient().rpc('ai_credits_charge', { p_user_id: userId, p_tokens: Math.round(tokens) });
+    return Number(data) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** HTTP status to use when an AI error reaches a function's catch block. */
+export function aiErrorStatus(e: unknown, fallback = 500): number {
+  if (e instanceof AICreditsError) return e.status;
+  const msg = e instanceof Error ? e.message : String(e);
+  if (msg.startsWith('Out of AI credits')) return 402;
+  if (msg === SIGN_IN_MESSAGE) return 401;
+  if (/rate limit/i.test(msg)) return 429;
+  return fallback;
 }
 
 async function resolveUser(opts: ChatOptions): Promise<string | null> {
@@ -228,9 +279,10 @@ async function failForStatus(
  * Every call (success or failure) is recorded in ai_usage_logs.
  */
 export async function chatWithPrimaryAI(opts: ChatOptions): Promise<AIResult> {
-  const key = await loadPrimary();
   const userId = await resolveUser(opts);
   const feature = opts.feature ?? 'unknown';
+  await assertCredits(userId, feature);
+  const key = await loadPrimary();
   if (!key) {
     await logAIUsage({ userId, feature, provider: '', model: '', status: 'error', error: 'No primary key' });
     throw new Error(NO_PRIMARY);
@@ -277,9 +329,10 @@ export async function chatWithPrimaryAI(opts: ChatOptions): Promise<AIResult> {
  * Token usage is read from the final SSE chunk and logged when the stream ends.
  */
 export async function streamWithPrimaryAI(opts: ChatOptions): Promise<StreamResult> {
-  const key = await loadPrimary();
   const userId = await resolveUser(opts);
   const feature = opts.feature ?? 'unknown';
+  await assertCredits(userId, feature);
+  const key = await loadPrimary();
   if (!key) {
     await logAIUsage({ userId, feature, provider: '', model: '', status: 'error', error: 'No primary key' });
     throw new Error(NO_PRIMARY);

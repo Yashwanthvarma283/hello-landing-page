@@ -12,6 +12,9 @@ import { useUser } from '@/lib/user-context';
 import { fetchStoreItems, fetchBalance, purchaseItem, type StoreItem, type CoinBalance } from '@/lib/coins';
 import { useActiveEffects } from '@/lib/active-effects';
 import { supabase } from '@/integrations/supabase/client';
+import { useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { formatCredits, useAICredits } from '@/lib/ai-credits';
 
 function timeLeft(expires: string | null, fallbackDays = 7) {
   // All store items are time-limited. If somehow expires is null, treat as fallback window.
@@ -47,6 +50,11 @@ export default function Store() {
   const [buying, setBuying] = useState(false);
   const [loading, setLoading] = useState(true);
   const [, setTick] = useState(0);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get('tab') ?? 'shop';
+  const setTab = (t: string) => setSearchParams((p) => { const n = new URLSearchParams(p); n.set('tab', t); return n; }, { replace: true });
+  const qc = useQueryClient();
+  const { data: wallet } = useAICredits(authUser?.id);
 
   useEffect(() => {
     const t = setInterval(() => setTick(x => x + 1), 60000);
@@ -83,6 +91,13 @@ export default function Store() {
     setBuying(false);
     if (!res.ok) { toast.error(res.error || 'Purchase failed'); return; }
     setConfirm(null);
+    if (item.category === 'ai_credits') {
+      const added = Number((item.meta as any)?.credits) || 0;
+      toast.success(`Added ${formatCredits(added)} AI credits to your wallet`);
+      await qc.invalidateQueries({ queryKey: ['ai-credits'] });
+      await refresh();
+      return;
+    }
     // Auto-equip cosmetics & power-ups so the effect is visible immediately.
     const consumable = (item.meta as any)?.consumable;
     if (!consumable) {
@@ -103,7 +118,8 @@ export default function Store() {
     refresh();
   };
 
-  const grouped = useMemo(() => items.reduce<Record<string, StoreItem[]>>((acc, it) => {
+  const creditPacks = useMemo(() => items.filter(i => i.category === 'ai_credits').sort((a, b) => a.price - b.price), [items]);
+  const grouped = useMemo(() => items.filter(i => i.category !== 'ai_credits').reduce<Record<string, StoreItem[]>>((acc, it) => {
     (acc[it.category] ||= []).push(it);
     return acc;
   }, {}), [items]);
@@ -125,18 +141,100 @@ export default function Store() {
             Cosmetics last 7 days · XP Boost 24h (2× coins) · Streak Freeze 48h · Equip from your inventory.
           </p>
         </div>
-        <div data-coin-badge className="inline-flex items-center gap-2 px-3 h-10 rounded-md border border-border bg-card">
-          <Coins className="h-4 w-4 text-amber-500" />
-          <span className="font-semibold tabular-nums">{balance.balance.toLocaleString()}</span>
-          <span className="text-xs text-muted-foreground">coins</span>
+        <div className="flex items-center gap-2">
+          <div data-coin-badge className="inline-flex items-center gap-2 px-3 h-10 rounded-md border border-border bg-card">
+            <Coins className="h-4 w-4 text-amber-500" />
+            <span className="font-semibold tabular-nums">{balance.balance.toLocaleString()}</span>
+            <span className="text-xs text-muted-foreground">coins</span>
+          </div>
+          {wallet && (
+            <div className="inline-flex items-center gap-2 px-3 h-10 rounded-md border border-border bg-card">
+              <Sparkles className="h-4 w-4 text-primary" />
+              <span className="font-semibold tabular-nums">{wallet.unlimited ? 'Unlimited' : formatCredits(wallet.balance)}</span>
+              <span className="text-xs text-muted-foreground">AI credits</span>
+            </div>
+          )}
         </div>
       </div>
 
-      <Tabs defaultValue="shop" className="w-full">
+      <Tabs value={tab} onValueChange={setTab} className="w-full">
         <TabsList>
           <TabsTrigger value="shop"><ShoppingBag className="h-4 w-4 mr-1.5" />Shop</TabsTrigger>
+          <TabsTrigger value="ai-credits"><Sparkles className="h-4 w-4 mr-1.5" />AI Credits</TabsTrigger>
           <TabsTrigger value="inventory"><Package className="h-4 w-4 mr-1.5" />My Items ({inventory.length})</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="ai-credits" className="space-y-6 mt-4">
+          <Card className="p-5">
+            <div className="flex items-start justify-between gap-6 flex-wrap">
+              <div>
+                <p className="text-xs uppercase tracking-wider text-muted-foreground font-medium">AI credits wallet</p>
+                <p className="mt-2 text-4xl font-semibold tabular-nums tracking-tight" data-testid="ai-wallet-balance">
+                  {wallet ? (wallet.unlimited ? 'Unlimited' : formatCredits(wallet.balance)) : '—'}
+                </p>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {wallet?.unlimited
+                    ? 'Your AI usage is not limited.'
+                    : wallet && wallet.balance <= 0
+                      ? 'You are out of AI credits. Buy a pack below to keep using AI features.'
+                      : 'Every AI answer, hint, review or generation spends credits.'}
+                </p>
+              </div>
+              <dl className="grid grid-cols-3 gap-6 text-sm">
+                <div>
+                  <dt className="text-xs text-muted-foreground">Used</dt>
+                  <dd className="font-semibold tabular-nums mt-0.5">{formatCredits(wallet?.lifetime_used)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Bought</dt>
+                  <dd className="font-semibold tabular-nums mt-0.5">{formatCredits(wallet?.lifetime_purchased)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Granted</dt>
+                  <dd className="font-semibold tabular-nums mt-0.5">{formatCredits(wallet?.lifetime_granted)}</dd>
+                </div>
+              </dl>
+            </div>
+            {wallet && (
+              <p className="mt-4 pt-4 border-t border-border text-xs text-muted-foreground">
+                1 credit = {wallet.tokens_per_credit.toLocaleString()} AI tokens (words and symbols the AI reads and writes).
+              </p>
+            )}
+          </Card>
+
+          <section className="space-y-3">
+            <h2 className="text-xs uppercase tracking-wider text-muted-foreground font-medium">Credit packs</h2>
+            {creditPacks.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No credit packs are on sale right now.</p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {creditPacks.map(pack => {
+                  const credits = Number((pack.meta as any)?.credits) || 0;
+                  const canAfford = balance.balance >= pack.price;
+                  return (
+                    <Card key={pack.id} className="p-4 flex flex-col gap-3">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-sm font-medium"><Sparkles className="h-4 w-4 text-primary" />{pack.name}</div>
+                        <p className="mt-2 text-2xl font-semibold tabular-nums">{formatCredits(credits)} <span className="text-sm font-normal text-muted-foreground">credits</span></p>
+                        {wallet && (
+                          <p className="text-xs text-muted-foreground mt-1">≈ {(credits * wallet.tokens_per_credit).toLocaleString()} tokens</p>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between mt-auto pt-2 border-t border-border">
+                        <div className="flex items-center gap-1 text-sm font-semibold">
+                          <Coins className="h-3.5 w-3.5 text-amber-500" />{pack.price}
+                        </div>
+                        <Button size="sm" disabled={!canAfford} onClick={() => setConfirm(pack)}>
+                          {canAfford ? 'Buy' : 'Need more coins'}
+                        </Button>
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </TabsContent>
 
         <TabsContent value="shop" className="space-y-6 mt-4">
           {loading ? (

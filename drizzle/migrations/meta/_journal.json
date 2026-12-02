@@ -106,6 +106,20 @@
       "when": 1795489265482,
       "tag": "0014_restrict_shared_reads_to_approved",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796234051023,
+      "tag": "0015_ai_credits_and_moderator_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796234097325,
+      "tag": "0016_ai_key_success_clears_error",
+      "breakpoints": true
     }
   ]
 }

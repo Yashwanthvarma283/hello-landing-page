@@ -48,7 +48,14 @@ import BigOVisualizer from "./pages/BigOVisualizer";
 import UserProfile from "./pages/UserProfile";
 import SubmissionHistory from "./pages/SubmissionHistory";
 import AdminLogin from "./pages/AdminLogin";
-import AdminDashboard from "./pages/AdminDashboard";
+import AdminLayout, { AdminOnly } from "./pages/admin/AdminLayout";
+import AdminOverview from "./pages/admin/AdminOverview";
+import AdminUsers from "./pages/admin/AdminUsers";
+import AdminIssues from "./pages/admin/AdminIssues";
+import AdminAIUsage from "./pages/admin/AdminAIUsage";
+import AdminAICredits from "./pages/admin/AdminAICredits";
+import AdminAIKeys from "./pages/admin/AdminAIKeys";
+import OutOfCreditsDialog from "./components/OutOfCreditsDialog";
 import AdminSignup from "./pages/AdminSignup";
 import AdminAgentDashboard from "./pages/AdminAgentDashboard";
 import QuickPractice from "./pages/QuickPractice";
@@ -88,6 +95,7 @@ const App = () => (
           <UpdatePrompt />
           <OfflineIndicator />
           <BrowserRouter>
+            <OutOfCreditsDialog />
             <Routes>
               <Route path="/" element={<Index />} />
               <Route path="/modules" element={<ModuleSelector />} />
@@ -309,17 +317,17 @@ const App = () => (
                 path="/admin/signup"
                 element={bareShell(<AdminSignup />, true)}
               />
-              <Route
-                path="/admin"
-                element={shell(
-                  <AdminDashboard />,
-                  "Admin",
-                  "Moderation and user approvals",
-                )}
-              />
+              <Route path="/admin" element={shell(<AdminLayout />, "Admin", "Users, support, coins and AI")}>
+                <Route index element={<AdminOverview />} />
+                <Route path="users" element={<AdminUsers />} />
+                <Route path="issues" element={<AdminIssues />} />
+                <Route path="coins" element={<AdminCoins />} />
+                <Route path="ai/usage" element={<AdminOnly><AdminAIUsage /></AdminOnly>} />
+                <Route path="ai/credits" element={<AdminOnly><AdminAICredits /></AdminOnly>} />
+                <Route path="ai/keys" element={<AdminOnly><AdminAIKeys /></AdminOnly>} />
+              </Route>
               <Route path="/admin/agent" element={<AdminAgentDashboard />} />
-              <Route path="/admin/coins" element={shell(<AdminCoins />, "Coins Admin", "Manage user balances, rewards, and store")} />
-              <Route path="/store" element={shell(<Store />, "Store", "Spend coins on themes, boosts, and cosmetics")} />
+              <Route path="/store" element={shell(<Store />, "Store", "Spend coins on AI credits, themes, boosts and cosmetics")} />
               <Route path="/quick-practice" element={bareShell(<QuickPractice />)} />
               <Route path="/leetcode/daily-question" element={bareShell(<DailyQuestion />, true)} />
               <Route path="/visualize" element={<CodeVisualizer />} />

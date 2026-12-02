@@ -5,7 +5,7 @@
 // The returned Response mimics an OpenAI chat-completions response, so the
 // existing parsing code (`choices[0].message.tool_calls[0].function.arguments`) keeps working.
 
-import { chatWithFeatureAI, streamWithFeatureAI } from './ai-pool.ts';
+import { aiErrorStatus, chatWithFeatureAI, streamWithFeatureAI } from './ai-pool.ts';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -36,7 +36,7 @@ export function extractJSON(text: string): any {
 
 function errorResponse(e: unknown): Response {
   const msg = e instanceof Error ? e.message : String(e);
-  const status = /rate limit/i.test(msg) ? 429 : 500;
+  const status = aiErrorStatus(e);
   return new Response(JSON.stringify({ error: msg }), { status, headers: JSON_HEADERS });
 }
 

@@ -2,9 +2,10 @@ import { ReactNode, useMemo, useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Home, LayoutGrid, User, LogOut, Settings as SettingsIcon, Menu as MenuIcon,
-  Moon, Sun, Search, Flame, Shield, Coins
+  Moon, Sun, Search, Flame, Shield, Coins, Sparkles
 } from 'lucide-react';
 import CoinBadge from './CoinBadge';
+import AICreditsBadge from './AICreditsBadge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -28,7 +29,7 @@ interface AppShellProps {
 
 export function HeaderMenu() {
   const navigate = useNavigate();
-  const { authUser, isAdmin } = useUser();
+  const { authUser, isAdmin, isModerator } = useUser();
   const initials = useMemo(
     () => (authUser?.email || 'You').split('@')[0].slice(0, 2).toUpperCase(),
     [authUser]
@@ -65,14 +66,17 @@ export function HeaderMenu() {
         <DropdownMenuItem onClick={() => navigate('/settings')} className="gap-2.5 py-2 cursor-pointer">
           <SettingsIcon className="h-4 w-4" /> Settings
         </DropdownMenuItem>
-        {isAdmin && (
+        <DropdownMenuItem onClick={() => navigate('/store?tab=ai-credits')} className="gap-2.5 py-2 cursor-pointer">
+          <Sparkles className="h-4 w-4" /> AI credits wallet
+        </DropdownMenuItem>
+        {(isAdmin || isModerator) && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => navigate('/admin')} className="gap-2.5 py-2 cursor-pointer">
-              <Shield className="h-4 w-4" /> Admin Dashboard
+              <Shield className="h-4 w-4" /> {isAdmin ? 'Admin Dashboard' : 'Moderator Dashboard'}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => navigate('/admin/coins')} className="gap-2.5 py-2 cursor-pointer">
-              <Coins className="h-4 w-4" /> Coins Admin
+              <Coins className="h-4 w-4" /> Coins &amp; Store
             </DropdownMenuItem>
           </>
         )}
@@ -131,6 +135,7 @@ function Topbar({ title, subtitle, actions }: { title?: string; subtitle?: strin
       <div className="flex items-center gap-1 shrink-0">
         {actions}
         <div className="hidden min-[390px]:block"><StreakChip /></div>
+        <AICreditsBadge className="hidden sm:inline-flex" />
         <CoinBadge className="hidden xs:inline-flex sm:inline-flex mr-1" />
         <div className="hidden sm:block"><ReportIssueDialog pageTitle={title} /></div>
         <Button variant="ghost" size="icon" onClick={toggleTheme} className="h-9 w-9 hidden sm:inline-flex" aria-label="Toggle theme">

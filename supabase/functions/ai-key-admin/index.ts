@@ -297,6 +297,16 @@ Deno.serve(async (req) => {
         return json({ stats: keys ?? [] });
       }
 
+      // ── CLEAR ERRORS ──────────────────────────────────────────────────────
+      // Resets the error counter and last error for one key (or all keys).
+      case 'reset_errors': {
+        let q = supabase.from('ai_api_keys').update({ error_count: 0, last_error: null, status: 'active' });
+        q = body.id ? q.eq('id', String(body.id)) : q.not('id', 'is', null);
+        const { error } = await q;
+        if (error) throw new Error(error.message);
+        return json({ ok: true });
+      }
+
       // ── GLOBAL SETTINGS (IDE chatbot override) ───────────────────────────
       case 'get_settings': {
         const { data } = await supabase.from('ai_settings').select('*').eq('id', true).maybeSingle();
@@ -319,7 +329,7 @@ Deno.serve(async (req) => {
         for (let from = 0; from < 50_000; from += 1000) {
           const { data, error } = await supabase
             .from('ai_usage_logs')
-            .select('id,created_at,user_id,feature,provider,model,key_label,status,http_status,prompt_tokens,completion_tokens,total_tokens,latency_ms,rate_limit_remaining_requests,rate_limit_remaining_tokens,error')
+            .select('id,created_at,user_id,feature,provider,model,key_label,status,http_status,prompt_tokens,completion_tokens,total_tokens,credits_used,latency_ms,rate_limit_remaining_requests,rate_limit_remaining_tokens,error')
             .gte('created_at', since)
             .order('created_at', { ascending: false })
             .range(from, from + 999);
@@ -337,9 +347,14 @@ Deno.serve(async (req) => {
           const m = new Map<string, any>();
           for (const r of rows) {
             const k = keyFn(r);
-            const a = m.get(k) ?? { key: k, requests: 0, ok: 0, rate_limited: 0, errors: 0, prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, features: {} as Record<string, number>, last_at: r.created_at };
+            const a = m.get(k) ?? { key: k, requests: 0, ok: 0, rate_limited: 0, out_of_credits: 0, errors: 0, prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, credits_used: 0, latency_sum: 0, latency_n: 0, features: {} as Record<string, number>, last_at: r.created_at };
             a.requests++;
-            if (r.status === 'ok') a.ok++; else if (r.status === 'rate_limited') a.rate_limited++; else a.errors++;
+            if (r.status === 'ok') a.ok++;
+            else if (r.status === 'rate_limited') a.rate_limited++;
+            else if (r.status === 'out_of_credits') a.out_of_credits++;
+            else a.errors++;
+            a.credits_used = Math.round((a.credits_used + (Number(r.credits_used) || 0)) * 100) / 100;
+            if (r.latency_ms != null) { a.latency_sum += r.latency_ms; a.latency_n++; }
             a.prompt_tokens += r.prompt_tokens || 0;
             a.completion_tokens += r.completion_tokens || 0;
             a.total_tokens += r.total_tokens || 0;
@@ -347,10 +362,18 @@ Deno.serve(async (req) => {
             if (r.created_at > a.last_at) a.last_at = r.created_at;
             m.set(k, a);
           }
-          return [...m.values()].sort((x, y) => y.total_tokens - x.total_tokens || y.requests - x.requests);
+          return [...m.values()]
+            .map(({ latency_sum, latency_n, ...a }) => ({ ...a, avg_latency_ms: latency_n ? Math.round(latency_sum / latency_n) : null }))
+            .sort((x, y) => y.total_tokens - x.total_tokens || y.requests - x.requests);
         };
+        const wallets: Record<string, any> = {};
+        for (let i = 0; i < userIds.length; i += 200) {
+          const { data } = await supabase.from('user_ai_credits').select('user_id,balance,lifetime_used,lifetime_purchased,lifetime_granted').in('user_id', userIds.slice(i, i + 200));
+          for (const w of data ?? []) wallets[w.user_id] = w;
+        }
         const byUser = agg((r) => r.user_id ?? 'anonymous').map((u) => ({
           ...u,
+          balance: wallets[u.key] ? Number(wallets[u.key].balance) : null,
           user_id: u.key === 'anonymous' ? null : u.key,
           username: names[u.key]?.username ?? (u.key === 'anonymous' ? 'Anonymous / system' : 'Unknown user'),
           email: names[u.key]?.email ?? null,
@@ -359,10 +382,60 @@ Deno.serve(async (req) => {
         const byModel = agg((r) => r.model || 'unknown');
         const recent = rows.slice(0, 200).map((r) => ({ ...r, username: r.user_id ? names[r.user_id]?.username ?? 'Unknown' : 'Anonymous' }));
         const totals = byFeature.reduce(
-          (t, f) => ({ requests: t.requests + f.requests, total_tokens: t.total_tokens + f.total_tokens, rate_limited: t.rate_limited + f.rate_limited, errors: t.errors + f.errors }),
-          { requests: 0, total_tokens: 0, rate_limited: 0, errors: 0 },
+          (t, f) => ({
+            requests: t.requests + f.requests,
+            ok: t.ok + f.ok,
+            prompt_tokens: t.prompt_tokens + f.prompt_tokens,
+            completion_tokens: t.completion_tokens + f.completion_tokens,
+            total_tokens: t.total_tokens + f.total_tokens,
+            credits_used: Math.round((t.credits_used + f.credits_used) * 100) / 100,
+            rate_limited: t.rate_limited + f.rate_limited,
+            out_of_credits: t.out_of_credits + f.out_of_credits,
+            errors: t.errors + f.errors,
+          }),
+          { requests: 0, ok: 0, prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, credits_used: 0, rate_limited: 0, out_of_credits: 0, errors: 0 },
         );
-        return json({ days, totals: { ...totals, users: userIds.length }, byUser, byFeature, byModel, recent });
+        const lat = rows.filter((r) => r.latency_ms != null && r.status === 'ok').map((r) => r.latency_ms as number).sort((a, b) => a - b);
+        const avg_latency_ms = lat.length ? Math.round(lat.reduce((a, b) => a + b, 0) / lat.length) : null;
+        const p95_latency_ms = lat.length ? lat[Math.min(lat.length - 1, Math.floor(lat.length * 0.95))] : null;
+        // Daily series (oldest first), including days with no traffic.
+        const dayMap = new Map<string, any>();
+        for (let d = days - 1; d >= 0; d--) {
+          const k = new Date(Date.now() - d * 86400_000).toISOString().slice(0, 10);
+          dayMap.set(k, { date: k, requests: 0, tokens: 0, credits: 0, errors: 0, users: new Set<string>() });
+        }
+        for (const r of rows) {
+          const e = dayMap.get(String(r.created_at).slice(0, 10));
+          if (!e) continue;
+          e.requests++;
+          e.tokens += r.total_tokens || 0;
+          e.credits = Math.round((e.credits + (Number(r.credits_used) || 0)) * 100) / 100;
+          if (r.status !== 'ok') e.errors++;
+          if (r.user_id) e.users.add(r.user_id);
+        }
+        const daily = [...dayMap.values()].map((e) => ({ ...e, users: e.users.size }));
+        const { data: purchases } = await supabase
+          .from('ai_credit_transactions')
+          .select('amount,kind')
+          .gte('created_at', since)
+          .in('kind', ['purchase', 'admin', 'signup']);
+        const creditsIn = { purchased: 0, granted: 0 };
+        for (const p of purchases ?? []) {
+          if (p.kind === 'purchase') creditsIn.purchased += Number(p.amount) || 0;
+          else creditsIn.granted += Number(p.amount) || 0;
+        }
+        const { data: settings } = await supabase.from('ai_settings').select('tokens_per_credit,signup_credits,credits_enabled').eq('id', true).maybeSingle();
+        return json({
+          days,
+          totals: { ...totals, users: userIds.length, avg_latency_ms, p95_latency_ms },
+          daily,
+          creditsIn,
+          creditSettings: settings ?? null,
+          byUser,
+          byFeature,
+          byModel,
+          recent,
+        });
       }
 
       default:

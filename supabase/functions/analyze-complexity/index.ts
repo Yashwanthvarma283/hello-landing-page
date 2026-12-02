@@ -45,44 +45,32 @@ Format as clean markdown.`,
       }
     }
 
-    // Quick analysis mode - returns structured JSON via tool call
-    const { content, raw } = await chatWithFeatureAI("complexity", {
+    // Quick analysis mode - returns structured JSON (JSON mode, not tool calling:
+    // a forced tool schema made Groq reject answers where betterApproach was null).
+    const { content } = await chatWithFeatureAI("complexity", {
       req,
+      responseFormat: "json",
       messages: [
-        { role: "system", content: "Analyze code complexity concisely." },
+        {
+          role: "system",
+          content:
+            "Analyze code complexity concisely. Respond with ONLY one JSON object with these keys: " +
+            '"timeComplexity" (string, Big-O e.g. "O(n log n)"), "spaceComplexity" (string, Big-O e.g. "O(n)"), ' +
+            '"suggestion" (string, 1-2 sentences), "optimizationPossible" (boolean), ' +
+            '"betterApproach" (string; use an empty string "" when the code is already optimal — never null).',
+        },
         { role: "user", content: `Analyze this Java code's complexity.${executionTimeMs ? ` Execution took ${executionTimeMs}ms.` : ''}\n\n${code}` },
       ],
-      tools: [{
-        type: "function",
-        function: {
-          name: "return_analysis",
-          description: "Return complexity analysis",
-          parameters: {
-            type: "object",
-            properties: {
-              timeComplexity: { type: "string", description: "Big-O time complexity e.g. O(n log n)" },
-              spaceComplexity: { type: "string", description: "Big-O space complexity e.g. O(n)" },
-              suggestion: { type: "string", description: "Brief optimization suggestion (1-2 sentences)" },
-              optimizationPossible: { type: "boolean", description: "Whether a better approach exists" },
-              betterApproach: { type: "string", description: "Brief description of a better approach if exists" },
-            },
-            required: ["timeComplexity", "spaceComplexity", "suggestion"],
-            additionalProperties: false,
-          },
-        },
-      }],
-      toolChoice: { type: "function", function: { name: "return_analysis" } },
     });
 
     let parsed: any = null;
-    const toolCall = raw?.choices?.[0]?.message?.tool_calls?.[0];
-    if (toolCall) {
-      parsed = JSON.parse(toolCall.function.arguments);
-    } else if (content) {
+    if (content) {
       try { parsed = JSON.parse(content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim()); } catch { parsed = null; }
     }
 
     if (parsed) {
+      parsed.betterApproach = typeof parsed.betterApproach === "string" ? parsed.betterApproach : "";
+      parsed.optimizationPossible = !!parsed.optimizationPossible && !!parsed.betterApproach;
       return new Response(JSON.stringify(parsed), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
