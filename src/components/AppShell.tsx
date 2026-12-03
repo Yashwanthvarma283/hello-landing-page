@@ -135,8 +135,8 @@ function Topbar({ title, subtitle, actions }: { title?: string; subtitle?: strin
       <div className="flex items-center gap-1 shrink-0">
         {actions}
         <div className="hidden min-[390px]:block"><StreakChip /></div>
-        <AICreditsBadge className="hidden sm:inline-flex" />
-        <CoinBadge className="hidden xs:inline-flex sm:inline-flex mr-1" />
+        <AICreditsBadge />
+        <CoinBadge className="mr-1" />
         <div className="hidden sm:block"><ReportIssueDialog pageTitle={title} /></div>
         <Button variant="ghost" size="icon" onClick={toggleTheme} className="h-9 w-9 hidden sm:inline-flex" aria-label="Toggle theme">
           {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}

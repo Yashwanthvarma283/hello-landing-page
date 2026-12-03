@@ -21,6 +21,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/co
 import CodeEditor from '@/components/CodeEditor';
 import ProblemStatement from '@/components/ProblemStatement';
 import { filterPracticeTests } from '../../supabase/functions/_shared/test-case-policy';
+import { withStarterImports, starterFingerprint } from '../../supabase/functions/_shared/java-starter';
 import AIChatPanel from '@/components/AIChatPanel';
 import ConsolePanel, { ConsoleEntry } from '@/components/ConsolePanel';
 import TestCasePanel, { TestResult } from '@/components/TestCasePanel';
@@ -42,6 +43,9 @@ import { getProblemDetail, PROBLEM_DETAILS, type ProblemDetail } from '@/lib/str
 import { executeJavaCode, stopExecution, type ExecutionStatus as ExecStatusType } from '@/lib/executor';
 import ReactMarkdown from 'react-markdown';
 import { HeaderMenu } from '@/components/AppShell';
+import AICreditsBadge from '@/components/AICreditsBadge';
+import CoinBadge from '@/components/CoinBadge';
+import { useMinWidth } from '@/hooks/use-mobile';
 
 
 interface EnhancedDetail extends ProblemDetail {
@@ -64,8 +68,9 @@ function setCachedDetail(key: string, detail: EnhancedDetail) {
   } catch {}
 }
 
-export function getApproachStarterCode(baseStarterCode: string, approach: 'brute' | 'better' | 'optimal'): string {
-  if (!baseStarterCode) return '';
+export function getApproachStarterCode(rawStarterCode: string, approach: 'brute' | 'better' | 'optimal'): string {
+  if (!rawStarterCode) return '';
+  const baseStarterCode = withStarterImports(rawStarterCode);
   const comment = approach === 'brute'
     ? '    // 1. Brute Force Approach\n    // Time Complexity: O(...) | Space Complexity: O(...)\n    '
     : approach === 'better'
@@ -94,12 +99,8 @@ export function isPlaceholderOrEmpty(code?: string, approachStarter?: string): b
   if (t.includes('public void solve()') && (t.includes('// Your code here') || t.length < 90)) return true;
   if (t.includes('public int search') && t.length < 90) return true;
 
-  if (approachStarter) {
-    const stripCommentsAndSpace = (str: string) =>
-      str.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '').replace(/\s+/g, '');
-    if (stripCommentsAndSpace(t) === stripCommentsAndSpace(approachStarter)) {
-      return true;
-    }
+  if (approachStarter && starterFingerprint(t) === starterFingerprint(approachStarter)) {
+    return true;
   }
 
   return false;
@@ -271,6 +272,14 @@ const ProblemWorkspace = () => {
   const [celebrationTime, setCelebrationTime] = useState<number | undefined>();
   const [focusMode, setFocusMode] = useState(false);
   const [mobileTab, setMobileTab] = useState<'problem' | 'editor' | 'results' | 'ai'>('editor');
+  const [reportOpen, setReportOpen] = useState(false);
+  // Only one AI panel may be mounted, or every AI action would run twice (and charge twice).
+  const isTabletUp = useMinWidth(768);
+  const showDesktopAI = useMinWidth(1024);
+  const isPhone = !isTabletUp;
+  const [pendingAITool, setPendingAITool] = useState<string | null>(null);
+  const mobileTabRef = useRef(mobileTab);
+  mobileTabRef.current = mobileTab;
 
   // Complexity analysis state
   interface ComplexityResult {
@@ -884,6 +893,34 @@ const ProblemWorkspace = () => {
   }, [key, detail, roadmapProblem]);
 
 
+  // AI tools: on phones the chat only exists on the AI tab, so open it first and replay the request.
+  useEffect(() => {
+    const redirect = (e: Event) => {
+      const tool = (e as CustomEvent).detail;
+      if (typeof tool !== 'string' || tool === '__generate_tests__') return;
+      if (!isPhone || contestMode || generatorMode || mobileTabRef.current === 'ai') return;
+      setPendingAITool(tool);
+      setMobileTab('ai');
+    };
+    window.addEventListener('trigger-explain', redirect);
+    return () => window.removeEventListener('trigger-explain', redirect);
+  }, [isPhone, contestMode, generatorMode]);
+
+  useEffect(() => {
+    if (!pendingAITool || mobileTab !== 'ai') return;
+    const tool = pendingAITool;
+    setPendingAITool(null);
+    window.dispatchEvent(new CustomEvent('trigger-explain', { detail: tool }));
+  }, [pendingAITool, mobileTab]);
+
+  const runAITool = (tool: string) => {
+    if (tool === '__generate_tests__') {
+      setBottomTab('description');
+      if (isPhone) setMobileTab('results');
+    }
+    window.dispatchEvent(new CustomEvent('trigger-explain', { detail: tool }));
+  };
+
   const addConsoleEntry = (type: ConsoleEntry['type'], text: string) => {
     setConsoleEntries(prev => [...prev, {
       type, text,
@@ -1367,11 +1404,11 @@ const ProblemWorkspace = () => {
 
       <div className="ml-auto flex items-center gap-1 md:gap-1.5 shrink-0">
         <div className="hidden md:block"><ProblemTimer problemId={key || null} onTimeUpdate={setTimeSpent} /></div>
-        <ExecutionStatus status={execStatus} />
-        
-        {/* Desktop-only action buttons */}
+        <ExecutionStatus status={execStatus} compactOnMobile />
+
+        {/* Laptop-only action buttons (phones use the bottom Run / Test / Submit bar) */}
         <div className="hidden md:flex items-center gap-1.5">
-          <Button variant="ghost" size="sm" onClick={() => setFocusMode(!focusMode)} className={`h-7 w-7 p-0 ${focusMode ? 'text-foreground bg-accent' : 'text-muted-foreground'}`} title="Focus Mode">
+          <Button variant="ghost" size="sm" onClick={() => setFocusMode(!focusMode)} className={`h-7 w-7 p-0 ${focusMode ? 'text-foreground bg-accent' : 'text-muted-foreground'}`} title="Focus Mode" aria-label={focusMode ? 'Exit focus mode' : 'Focus mode'}>
             {focusMode ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
           </Button>
           <Button
@@ -1397,72 +1434,61 @@ const ProblemWorkspace = () => {
           </Button>
         </div>
 
-        {/* Mobile-only Run button for quick access */}
-        <div className="md:hidden hidden items-center gap-1">
-          <Button 
-            onClick={handleRun} 
-            disabled={isRunning || isRunningTests} 
-            size="sm" 
-            variant="ghost"
-            className="h-8 w-8 p-0 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10"
-          >
-            {isRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" fill="currentColor" />}
-          </Button>
-          <Button 
-            onClick={handleSubmitCode} 
-            disabled={isRunning || isRunningTests || detail.testCases.length === 0} 
-            size="sm" 
-            className="h-8 px-3 text-[11px] font-bold bg-success hover:bg-success/90 text-success-foreground rounded-full"
-          >
-            Submit
-          </Button>
-        </div>
+        <AICreditsBadge />
+        <CoinBadge />
 
+        {/* One AI menu for every screen size */}
         {!contestMode && (
-          <div className="hidden md:block">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="ghost" className="h-8 md:h-7 gap-1 text-[11px] md:text-xs text-muted-foreground hover:text-foreground">
-                  <Sparkles className="h-3.5 w-3.5" /> <span className="hidden sm:inline">AI</span> <ChevronDown className="h-3 w-3" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuItem onClick={() => window.dispatchEvent(new CustomEvent('trigger-explain', { detail: '__dry_run__' }))}>
-                  <Workflow className="h-3.5 w-3.5 mr-2" /> Logic Trace
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => window.dispatchEvent(new CustomEvent('trigger-explain', { detail: '__hints__' }))}>
-                  <Brain className="h-3.5 w-3.5 mr-2" /> Hints
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => window.dispatchEvent(new CustomEvent('trigger-explain', { detail: '__optimal__' }))}>
-                  <Trophy className="h-3.5 w-3.5 mr-2" /> Optimal
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => window.dispatchEvent(new CustomEvent('trigger-explain', { detail: '__mistakes__' }))}>
-                  <AlertTriangle className="h-3.5 w-3.5 mr-2" /> Find Bugs
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => window.dispatchEvent(new CustomEvent('trigger-explain', { detail: '__patterns__' }))}>
-                  <BookOpen className="h-3.5 w-3.5 mr-2" /> Patterns
-                </DropdownMenuItem>
-                <div className="h-px bg-border my-1" />
-                <DropdownMenuItem onClick={handleAnalyze} disabled={isAnalyzing || !code.trim()}>
-                  <TrendingUp className="h-3.5 w-3.5 mr-2" /> Complexity Analysis
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => window.dispatchEvent(new CustomEvent('trigger-explain', { detail: '__generate_tests__' }))}>
-                  <FlaskConical className="h-3.5 w-3.5 mr-2" /> Generate Test Cases
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="ghost" className="h-8 md:h-7 w-8 md:w-auto px-0 md:px-2 gap-1 text-[11px] md:text-xs text-muted-foreground hover:text-foreground" aria-label="AI tools">
+                <Sparkles className="h-3.5 w-3.5" /> <span className="hidden md:inline">AI</span> <ChevronDown className="h-3 w-3 hidden md:inline" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem onClick={() => runAITool('__generate_tests__')} disabled={isGeneratingTests}>
+                {isGeneratingTests ? <Loader2 className="h-3.5 w-3.5 mr-2 animate-spin" /> : <FlaskConical className="h-3.5 w-3.5 mr-2" />} Generate Test Cases
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleAnalyze} disabled={isAnalyzing || !code.trim()}>
+                <TrendingUp className="h-3.5 w-3.5 mr-2" /> Complexity Analysis
+              </DropdownMenuItem>
+              {!generatorMode && (
+                <>
+                  <div className="h-px bg-border my-1" />
+                  <DropdownMenuItem onClick={() => runAITool('__dry_run__')}>
+                    <Workflow className="h-3.5 w-3.5 mr-2" /> Logic Trace
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => runAITool('__hints__')}>
+                    <Brain className="h-3.5 w-3.5 mr-2" /> Hints
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => runAITool('__optimal__')}>
+                    <Trophy className="h-3.5 w-3.5 mr-2" /> Optimal
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => runAITool('__mistakes__')}>
+                    <AlertTriangle className="h-3.5 w-3.5 mr-2" /> Find Bugs
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => runAITool('__patterns__')}>
+                    <BookOpen className="h-3.5 w-3.5 mr-2" /> Patterns
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground">
+            <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground" aria-label="More options">
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => navigate(stageVisualizerCode({ code, title: key }))}>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem onClick={() => navigate(stageVisualizerCode({ code, title: key }))} className="md:hidden">
               <Eye className="h-3.5 w-3.5 mr-2" /> Visualize execution
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setFocusMode(!focusMode)} className="md:hidden">
+              {focusMode ? <Eye className="h-3.5 w-3.5 mr-2" /> : <EyeOff className="h-3.5 w-3.5 mr-2" />}
+              {focusMode ? 'Exit Focus' : 'Focus Mode'}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={handleGitHubPush}>
               <Github className="h-3.5 w-3.5 mr-2" /> Push to GitHub
@@ -1470,43 +1496,19 @@ const ProblemWorkspace = () => {
             <DropdownMenuItem onClick={() => navigate(`/discuss?problem=${key}`)}>
               <MessageSquare className="h-3.5 w-3.5 mr-2" /> Discussion
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setShowShortcuts(true)} className="md:hidden">
+            <DropdownMenuItem onClick={() => setShowShortcuts(true)}>
               <Keyboard className="h-3.5 w-3.5 mr-2" /> Shortcuts
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setFocusMode(!focusMode)} className="md:hidden">
-              {focusMode ? <Eye className="h-3.5 w-3.5 mr-2" /> : <EyeOff className="h-3.5 w-3.5 mr-2" />}
-              {focusMode ? 'Exit Focus' : 'Focus Mode'}
+            <DropdownMenuItem onClick={() => setReportOpen(true)}>
+              <AlertCircle className="h-3.5 w-3.5 mr-2" /> Report an issue
             </DropdownMenuItem>
-            
-            {/* AI Tools moved here for mobile cleanup */}
-            <div className="h-px bg-border my-1 md:hidden" />
-            <DropdownMenuItem onClick={() => window.dispatchEvent(new CustomEvent('trigger-explain', { detail: '__dry_run__' }))} className="md:hidden">
-              <Workflow className="h-3.5 w-3.5 mr-2" /> Logic Trace
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => window.dispatchEvent(new CustomEvent('trigger-explain', { detail: '__hints__' }))} className="md:hidden">
-              <Brain className="h-3.5 w-3.5 mr-2" /> Hints
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => window.dispatchEvent(new CustomEvent('trigger-explain', { detail: '__optimal__' }))} className="md:hidden">
-              <Trophy className="h-3.5 w-3.5 mr-2" /> Optimal
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => window.dispatchEvent(new CustomEvent('trigger-explain', { detail: '__mistakes__' }))} className="md:hidden">
-              <AlertTriangle className="h-3.5 w-3.5 mr-2" /> Find Bugs
-            </DropdownMenuItem>
-            <div className="h-px bg-border my-1 md:hidden" />
-            <DropdownMenuItem onClick={handleAnalyze} disabled={isAnalyzing || !code.trim()} className="md:hidden">
-              <TrendingUp className="h-3.5 w-3.5 mr-2" /> Complexity Analysis
-            </DropdownMenuItem>
-            
             <div className="h-px bg-border my-1" />
             <DropdownMenuItem onClick={() => generateFullDetail(true)} className="text-destructive focus:text-destructive">
               <RotateCcw className="h-3.5 w-3.5 mr-2" /> Fix/Regenerate Problem
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <ReportIssueDialog pageTitle={roadmapProblem?.title || 'Problem'} />
-        <div className="hidden sm:block">
-          <ExecutionStatus status={execStatus} />
-        </div>
+        <ReportIssueDialog pageTitle={roadmapProblem?.title || 'Problem'} open={reportOpen} onOpenChange={setReportOpen} />
       </div>
     </header>
 
@@ -1646,7 +1648,7 @@ const ProblemWorkspace = () => {
                       testCases: (prev.testCases || []).filter((_, i) => i !== idx),
                     }));
                   }}
-                  onGenerateAI={() => window.dispatchEvent(new CustomEvent('trigger-explain', { detail: '__generate_tests__' }))}
+                  onGenerateAI={() => runAITool('__generate_tests__')}
                   isGenerating={isGeneratingTests}
                 />
               )}
@@ -1752,7 +1754,7 @@ const ProblemWorkspace = () => {
           </div>
         )}
 
-        {mobileTab === 'ai' && (
+        {mobileTab === 'ai' && isPhone && (
           <div className="flex-1 flex flex-col overflow-hidden bg-background">
             <div className="flex-1 overflow-hidden pb-0">
                <AIChatPanel 
@@ -2024,7 +2026,7 @@ const ProblemWorkspace = () => {
                       testCases: (prev.testCases || []).filter((_, i) => i !== idx),
                     }));
                   }}
-                  onGenerateAI={() => window.dispatchEvent(new CustomEvent('trigger-explain', { detail: '__generate_tests__' }))}
+                  onGenerateAI={() => runAITool('__generate_tests__')}
                   isGenerating={isGeneratingTests}
                 />
               )}
@@ -2126,7 +2128,7 @@ const ProblemWorkspace = () => {
         </div>
 
         {/* Right: AI Assistant */}
-        {!focusMode && !contestMode && !generatorMode && (
+        {!focusMode && !contestMode && !generatorMode && showDesktopAI && (
           <div className="hidden lg:block w-[320px] xl:w-[360px] shrink-0 border-l border-panel-border overflow-hidden">
             <AIChatPanel 
               code={code} 

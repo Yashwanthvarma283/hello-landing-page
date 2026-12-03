@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { aiGatewayFetch } from "../_shared/ai-compat.ts";
+import { withStarterImports } from "../_shared/java-starter.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -48,7 +49,7 @@ PROBLEM REQUIREMENTS:
 - Description detailed and clear, matching the REAL LeetCode problem if it exists.
 - Constraints list realistic limits.
 - Include 2-3 examples with input, output, and explanation.
-- Starter code: valid Java class with correct method signature.
+- Starter code: valid Java class with correct method signature. It MUST start with "import java.util.*;" (plus any other package it needs) and use simple type names such as List<List<Integer>>, Map<String, Integer> — never fully-qualified names like java.util.List.
 - Function name, return type, and parameters must match starterCode exactly.`,
         },
         {
@@ -160,6 +161,8 @@ function alignToParams(cases: any[], paramNames: string[]): any[] {
 
 function sanitizeDetail(detail: any) {
   detail = detail && typeof detail === 'object' ? detail : {};
+  if (typeof detail.starterCode === 'string') detail.starterCode = withStarterImports(detail.starterCode);
+  if (typeof detail.returnType === 'string') detail.returnType = detail.returnType.replace(/\bjava\.(?:util\.function\.|util\.stream\.|util\.|io\.|math\.)([A-Z]\w*)/g, '$1');
   const starterParams = paramsFromStarter(detail.starterCode);
   if (starterParams.length) detail.params = starterParams;
   const paramNamesAll: string[] = Array.isArray(detail.params) ? detail.params.map((p: any) => p?.name).filter(Boolean) : [];
@@ -230,7 +233,7 @@ serve(async (req) => {
           description: cached.description,
           constraints: cached.constraints || [],
           examples: cached.examples || [],
-          starterCode: cached.starter_code,
+          starterCode: withStarterImports(cached.starter_code || ""),
           testCases: cached.test_cases,
           functionName: cached.function_name,
           returnType: cached.return_type,

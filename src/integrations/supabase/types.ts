@@ -124,6 +124,40 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_credit_reward_rules: {
+        Row: {
+          amount: number
+          created_at: string
+          description: string | null
+          enabled: boolean
+          key: string
+          label: string
+          per_day_limit: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number
+          created_at?: string
+          description?: string | null
+          enabled?: boolean
+          key: string
+          label: string
+          per_day_limit?: number | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          description?: string | null
+          enabled?: boolean
+          key?: string
+          label?: string
+          per_day_limit?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       ai_credit_transactions: {
         Row: {
           amount: number

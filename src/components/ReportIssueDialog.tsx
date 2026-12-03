@@ -11,10 +11,16 @@ import { toast } from 'sonner';
 interface ReportIssueDialogProps {
   pageTitle?: string;
   trigger?: React.ReactNode;
+  /** Controlled mode: open the dialog from elsewhere (e.g. a menu item) without rendering a trigger. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
-export function ReportIssueDialog({ pageTitle, trigger }: ReportIssueDialogProps) {
-  const [open, setOpen] = useState(false);
+export function ReportIssueDialog({ pageTitle, trigger, open: openProp, onOpenChange }: ReportIssueDialogProps) {
+  const [openState, setOpenState] = useState(false);
+  const controlled = openProp !== undefined;
+  const open = controlled ? openProp : openState;
+  const setOpen = (v: boolean) => { if (controlled) onOpenChange?.(v); else setOpenState(v); };
   const [comment, setComment] = useState('');
   const [loading, setLoading] = useState(false);
   const { authUser, isAdmin } = useUser();
@@ -52,13 +58,15 @@ export function ReportIssueDialog({ pageTitle, trigger }: ReportIssueDialogProps
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {trigger || (
-          <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-warning" aria-label="Report Issue">
-            <AlertTriangle className="h-4 w-4" />
-          </Button>
-        )}
-      </DialogTrigger>
+      {!controlled && (
+        <DialogTrigger asChild>
+          {trigger || (
+            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-warning" aria-label="Report Issue">
+              <AlertTriangle className="h-4 w-4" />
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">

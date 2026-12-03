@@ -3,6 +3,8 @@
 
   interface ExecutionStatusProps {
     status: StatusType;
+    /** Show only the icon on phones to keep the top bar uncluttered. */
+    compactOnMobile?: boolean;
   }
 
   const statusConfig: Record<StatusType, { label: string; icon: React.ElementType; colorClass: string }> = {
@@ -16,15 +18,20 @@
     stopped: { label: 'Stopped', icon: XCircle, colorClass: 'text-amber-400' },
   };
 
-  const ExecutionStatus = ({ status }: ExecutionStatusProps) => {
+  const ExecutionStatus = ({ status, compactOnMobile = false }: ExecutionStatusProps) => {
     const config = statusConfig[status];
     const Icon = config.icon;
     const isSpinning = ['sending', 'compiling', 'running'].includes(status);
 
     return (
-      <div className={`flex items-center gap-1.5 rounded-full bg-black/20 backdrop-blur-sm border border-white/5 px-2.5 py-0.5 ${config.colorClass} transition-all duration-300 shadow-sm`}>
+      <div
+        role="status"
+        aria-label={config.label}
+        title={config.label}
+        className={`flex items-center gap-1.5 rounded-full bg-black/20 backdrop-blur-sm border border-white/5 ${compactOnMobile ? 'px-1.5 sm:px-2.5' : 'px-2.5'} py-0.5 ${config.colorClass} transition-all duration-300 shadow-sm shrink-0`}
+      >
         <Icon className={`h-3 w-3 ${isSpinning ? 'animate-spin' : ''}`} />
-        <span className="text-[11px] font-medium">{config.label}</span>
+        <span className={`text-[11px] font-medium ${compactOnMobile ? 'hidden sm:inline' : ''}`}>{config.label}</span>
       </div>
     );
   };

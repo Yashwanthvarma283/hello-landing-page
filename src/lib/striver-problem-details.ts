@@ -559,10 +559,10 @@ export function getProblemDetail(key: string, title: string, difficulty: string)
   if (key && PROBLEM_DETAILS[key]) return PROBLEM_DETAILS[key];
 
   // Fallback: Try to find by title match (useful for cross-roadmap consistency)
-  const titleMatch = Object.values(PROBLEM_DETAILS).find(p => 
-    p.description.toLowerCase().includes(title.toLowerCase()) || 
-    key.split('-').pop() === p.key.split('-').pop()
-  );
+  // Only a real title match counts: matching keys by their number (arr-2 vs str-2) loaded another problem's code.
+  const titleMatch = title && title.length > 3
+    ? Object.values(PROBLEM_DETAILS).find(p => p.description.toLowerCase().includes(title.toLowerCase()))
+    : undefined;
   if (titleMatch) return { ...titleMatch, key };
 
   // Generate a generic template for problems without specific details

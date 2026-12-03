@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { aiGatewayFetch, extractJSON } from "../_shared/ai-compat.ts";
+import { withStarterImports } from "../_shared/java-starter.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -22,7 +23,7 @@ FORMAT RULES:
 - description: the problem statement only, in LeetCode voice: "Given an integer array \`nums\` and an integer \`k\`, return ...". Use \`backticks\` for variable names. Define every term, state what to return, mention tie-breaking / "You may assume ..." rules. 2-5 short paragraphs separated by \n\n. Do NOT put examples or constraints inside the description.
 - examples: 2-3 examples. input uses LeetCode format exactly like "nums = [2,7,11,15], target = 9" (parameter names identical to the method signature). output is the exact return value like "[0,1]", "true", "3", "\"abc\"". explanation is one or two sentences showing why.
 - constraints: LeetCode-style bounds, e.g. "1 <= nums.length <= 10^5", "-10^9 <= nums[i] <= 10^9", "s consists of lowercase English letters.", "Only one valid answer exists."
-- starterCode: "class Solution {\n    public <ReturnType> <methodName>(<params>) {\n        \n    }\n}" — only the empty method, no solution, no main.
+- starterCode: "import java.util.*;\n\nclass Solution {\n    public <ReturnType> <methodName>(<params>) {\n        \n    }\n}" — only the empty method, no solution, no main.
 - The examples' outputs MUST be correct for the described problem. Double-check them.
 - difficulty must equal the requested difficulty; topic must equal the requested topic.` },
         { role: "user", content: `Create a ${difficulty} LeetCode-style Java problem on the topic "${topic}". Make it a genuine ${difficulty} problem for that topic.` },
@@ -65,6 +66,7 @@ FORMAT RULES:
       problem.topic = topic || problem.topic;
       problem.examples = Array.isArray(problem.examples) ? problem.examples.filter((e: any) => e?.input && e?.output) : [];
       problem.constraints = Array.isArray(problem.constraints) ? problem.constraints : [];
+      if (typeof problem.starterCode === "string") problem.starterCode = withStarterImports(problem.starterCode);
       if (!problem.title || !problem.description || problem.examples.length === 0) problem = null;
     }
 

@@ -13,7 +13,7 @@ export default function AICreditsBadge({ className = '' }: { className?: string 
     <button
       data-ai-credits-badge
       onClick={() => navigate('/store?tab=ai-credits')}
-      className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border text-[12px] font-medium transition-colors ${
+      className={`inline-flex items-center gap-1 sm:gap-1.5 h-8 px-2 sm:px-2.5 rounded-md shrink-0 border text-[12px] font-medium transition-colors ${
         empty ? 'border-destructive/40 bg-destructive/10 text-destructive' : 'border-border bg-secondary/60 hover:bg-secondary'
       } ${className}`}
       title="AI credits — open wallet"

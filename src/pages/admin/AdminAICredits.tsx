@@ -17,6 +17,7 @@ import {
   adminAdjustAICredits, adminGetCreditSettings, adminUpdateCreditSettings, formatCredits, tokensToCredits,
 } from '@/lib/ai-credits';
 import { PageHeader, StatCard } from './AdminLayout';
+import AICreditEarningRules from '@/components/admin/AICreditEarningRules';
 
 interface WalletRow { user_id: string; balance: number; lifetime_used: number; lifetime_purchased: number; lifetime_granted: number }
 interface TxRow { id: string; user_id: string; amount: number; kind: string; reason: string | null; created_at: string }
@@ -39,7 +40,7 @@ async function fetchCreditTx(): Promise<TxRow[]> {
   return data ?? [];
 }
 
-const KIND_LABEL: Record<string, string> = { signup: 'Starting credits', purchase: 'Store purchase', admin: 'Admin adjustment' };
+const KIND_LABEL: Record<string, string> = { signup: 'Starting credits', purchase: 'Store purchase', admin: 'Admin adjustment', reward: 'Earned reward' };
 
 export default function AdminAICredits() {
   const qc = useQueryClient();
@@ -137,6 +138,8 @@ export default function AdminAICredits() {
           </form>
         )}
       </section>
+
+      <AICreditEarningRules />
 
       <section className="rounded-xl border border-border bg-card">
         <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border flex-wrap">

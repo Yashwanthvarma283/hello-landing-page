@@ -120,6 +120,20 @@
       "when": 1796234097325,
       "tag": "0016_ai_key_success_clears_error",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796266390570,
+      "tag": "0017_ai_credit_reward_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796266725948,
+      "tag": "0018_reward_daily_limits",
+      "breakpoints": true
     }
   ]
 }

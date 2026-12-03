@@ -5,6 +5,8 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { useTheme } from '@/lib/theme-context';
 import { HeaderMenu } from '@/components/AppShell';
+import AICreditsBadge from '@/components/AICreditsBadge';
+import CoinBadge from '@/components/CoinBadge';
 
 interface ToolbarProps {
   onRun: () => void;
@@ -107,6 +109,8 @@ const Toolbar = ({
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
+        <AICreditsBadge />
+        <CoinBadge />
         <Button onClick={toggleTheme} size="icon" variant="ghost" className="h-8 w-8 rounded-lg hidden sm:inline-flex" title="Toggle theme">
           {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </Button>

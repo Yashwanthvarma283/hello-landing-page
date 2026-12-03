@@ -58,7 +58,7 @@ export function ActiveEffectsProvider({ children }: { children: ReactNode }) {
       _user_id: authUser.id,
       _rule_key: 'daily_login',
       _claim_key: new Date().toISOString().slice(0, 10),
-    }).then(() => refresh()).catch(() => {});
+    }).then(() => { refresh(); window.dispatchEvent(new Event('javalabs:coins-changed')); }).catch(() => {});
   }, [authUser?.id, refresh]);
 
   const equipped: Record<string, ActiveEffect> = {};

@@ -141,20 +141,6 @@ export default function Store() {
             Cosmetics last 7 days · XP Boost 24h (2× coins) · Streak Freeze 48h · Equip from your inventory.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <div data-coin-badge className="inline-flex items-center gap-2 px-3 h-10 rounded-md border border-border bg-card">
-            <Coins className="h-4 w-4 text-amber-500" />
-            <span className="font-semibold tabular-nums">{balance.balance.toLocaleString()}</span>
-            <span className="text-xs text-muted-foreground">coins</span>
-          </div>
-          {wallet && (
-            <div className="inline-flex items-center gap-2 px-3 h-10 rounded-md border border-border bg-card">
-              <Sparkles className="h-4 w-4 text-primary" />
-              <span className="font-semibold tabular-nums">{wallet.unlimited ? 'Unlimited' : formatCredits(wallet.balance)}</span>
-              <span className="text-xs text-muted-foreground">AI credits</span>
-            </div>
-          )}
-        </div>
       </div>
 
       <Tabs value={tab} onValueChange={setTab} className="w-full">
